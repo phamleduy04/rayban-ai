@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Impostazioni dell'app. La chiave API Anthropic e' cifrata con AES-256-GCM usando una chiave
+ * Impostazioni dell'app. La chiave API OpenRouter e' cifrata con AES-256-GCM usando una chiave
  * generata nell'Android Keystore (hardware-backed sui telefoni recenti), quindi non esce mai in chiaro dal
  * telefono e non finisce nei backup (allowBackup=false).
  */
@@ -52,9 +52,9 @@ class SecureStore(context: Context) {
         .apply()
   }
 
-  /** "anthropic" (Claude, predefinito) oppure "openai" (server compatibile OpenAI: Ollama, LM Studio...). */
+  /** "openrouter" (Claude, predefinito) oppure "openai" (server compatibile OpenAI: Ollama, LM Studio...). */
   var provider: String
-    get() = prefs.getString(KEY_PROVIDER, null)?.takeIf { it == PROVIDER_OPENAI } ?: PROVIDER_ANTHROPIC
+    get() = prefs.getString(KEY_PROVIDER, null)?.takeIf { it == PROVIDER_OPENAI } ?: PROVIDER_OPENROUTER
     set(value) = prefs.edit().putString(KEY_PROVIDER, value).apply()
 
   val isLocal: Boolean
@@ -74,12 +74,13 @@ class SecureStore(context: Context) {
     get() = getSecret(KEY_LOCAL_KEY)
     set(value) = putSecret(KEY_LOCAL_KEY, value)
 
-  /** Pronto a rispondere: chiave Anthropic, oppure indirizzo e modello del server locale. */
+  /** Pronto a rispondere: chiave OpenRouter, oppure indirizzo e modello del server locale. */
   val isConfigured: Boolean
     get() = if (isLocal) localUrl.isNotBlank() && localModel.isNotBlank() else apiKey != null
 
+  /** Modello OpenRouter ("autore/modello"); i vecchi ID Anthropic senza "/" tornano al predefinito. */
   var model: String
-    get() = prefs.getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
+    get() = prefs.getString(KEY_MODEL, null)?.takeIf { '/' in it } ?: DEFAULT_MODEL
     set(value) = prefs.edit().putString(KEY_MODEL, value.trim().ifEmpty { DEFAULT_MODEL }).apply()
 
   /** low / medium / high: per un assistente vocale conta la velocita', default low. */
@@ -186,18 +187,19 @@ class SecureStore(context: Context) {
   }
 
   companion object {
-    const val DEFAULT_MODEL = "claude-opus-5-5"
+    const val DEFAULT_MODEL = "anthropic/claude-opus-5.5"
     // Voce maschile calda multilingue della libreria ElevenLabs; cambiabile nelle impostazioni.
     const val DEFAULT_ELEVEN_VOICE = "JBFqnCBsd6RMkjVDRZzb"
     private const val ALIAS = "raybanclaude_api_key"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
-    private const val KEY_API = "api_key_enc"
+    // Chiave nuova: una vecchia chiave Anthropic salvata non vale per OpenRouter.
+    private const val KEY_API = "openrouter_key_enc"
     private const val KEY_MODEL = "model"
     private const val KEY_PROVIDER = "provider"
     private const val KEY_LOCAL_URL = "local_url"
     private const val KEY_LOCAL_MODEL = "local_model"
     private const val KEY_LOCAL_KEY = "local_key_enc"
-    const val PROVIDER_ANTHROPIC = "anthropic"
+    const val PROVIDER_OPENROUTER = "openrouter"
     const val PROVIDER_OPENAI = "openai"
     private const val KEY_EFFORT = "effort"
     private const val KEY_CONVO = "conversation_mode"

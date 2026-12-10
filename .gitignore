@@ -13,3 +13,6 @@ local.properties
 
 # Librerie native di sherpa-onnx: le scarica la CI
 app/src/main/jniLibs/
+
+# graphify knowledge graph output
+graphify-out/

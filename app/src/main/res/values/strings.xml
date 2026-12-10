@@ -125,7 +125,7 @@
     <string name="g_quick_notes">Android doesn\'t let apps change Wi-Fi: I open the panel for you.</string>
     <string name="g_quick_summary">Music, flashlight, Do Not Disturb</string>
     <string name="g_quick_title">Quick commands</string>
-    <string name="g_start_notes">In the Meta AI app turn on Developer Mode, then here tap \"Connect\" and allow the camera.\nIn Settings paste your Anthropic API key (console.anthropic.com).\nTurn on \"Hey Claude\" and the permissions in the \"Turn on once\" card. The first time I also download the voice (26 to 126 MB, on Wi-Fi only).</string>
+    <string name="g_start_notes">In the Meta AI app turn on Developer Mode, then here tap \"Connect\" and allow the camera.\nIn Settings paste your OpenRouter API key (openrouter.ai/keys).\nTurn on \"Hey Claude\" and the permissions in the \"Turn on once\" card. The first time I also download the voice (26 to 126 MB, on Wi-Fi only).</string>
     <string name="g_start_summary">Three steps, just once</string>
     <string name="g_start_title">Getting started</string>
     <string name="g_talk_examples">Hey Claude\nOkay Claude</string>
@@ -187,7 +187,7 @@
     <string name="help_support_sub">Claude Glasses is free and open source. If it helps you, a donation keeps it going.</string>
     <string name="home_glasses_not_linked">Glasses not connected</string>
     <string name="home_glasses_not_linked_sub">I work with just the phone too, but with the glasses it\'s another story.</string>
-    <string name="home_no_key">Anthropic API key missing</string>
+    <string name="home_no_key">OpenRouter API key missing</string>
     <string name="home_no_key_sub">Add it in Settings and I\'m ready.</string>
     <string name="home_tap_or_say">Tap the orb or say \"Hey Claude\"</string>
     <string name="home_type_hint">Message Claude…</string>
@@ -259,8 +259,8 @@
     <string name="sec_permissions">Special permissions</string>
     <string name="sec_sounds">Sounds</string>
     <string name="sec_voice">Voice</string>
-    <string name="set_api_key">Anthropic API key</string>
-    <string name="set_api_key_needed">Needed to talk to Claude. Get one at console.anthropic.com.</string>
+    <string name="set_api_key">OpenRouter API key</string>
+    <string name="set_api_key_needed">Needed to talk to Claude. Get one at openrouter.ai/keys.</string>
     <string name="set_api_key_saved">Saved and encrypted on the phone.</string>
     <string name="set_convo">Continuous conversation</string>
     <string name="set_convo_sub">After answering I listen again by myself</string>
@@ -275,6 +275,10 @@
     <string name="set_meta_sub">I hear \"Hey Claude\" with the glasses\' own speech recognition. While listening this way the glasses are busy: touchpad, capture button and \"Hey Meta\" don\'t respond. I turn it off by myself during music or video.</string>
     <string name="set_meta_title">Listen through Meta (experimental)</string>
     <string name="set_model">Model</string>
+    <string name="set_model_other">Or any OpenRouter model: search or type its ID.</string>
+    <string name="set_model_search">Search, e.g. gpt, gemini, deepseek</string>
+    <string name="set_model_no_vision">text only, can\'t see photos</string>
+    <string name="set_model_unknown">Not in OpenRouter\'s list of models that can use tools: it may not work.</string>
     <string name="set_music_glasses">I hear you through the glasses, but music drops to phone-call quality while it plays.</string>
     <string name="set_music_off">No \"Hey Claude\" during music: pause it by tapping the glasses.</string>
     <string name="set_music_phone">I hear you through the phone\'s mic, music stays perfect. Works best if the phone isn\'t deep in your pocket.</string>

@@ -1,34 +1,15 @@
 package dev.martucc.raybanclaude
 
-import android.util.Base64
-import com.anthropic.client.AnthropicClient
-import com.anthropic.client.okhttp.AnthropicOkHttpClient
-import com.anthropic.core.JsonValue
-import com.anthropic.models.beta.AnthropicBeta
-import com.anthropic.models.beta.messages.BetaBase64ImageSource
-import com.anthropic.models.beta.messages.BetaContentBlockParam
-import com.anthropic.models.beta.messages.BetaMessageParam
-import com.anthropic.models.beta.messages.BetaOutputConfig
-import com.anthropic.models.beta.messages.BetaStopReason
-import com.anthropic.models.beta.messages.BetaTextBlockParam
-import com.anthropic.models.beta.messages.BetaToolResultBlockParam
-import com.anthropic.models.beta.messages.BetaWebSearchTool20260318
-import com.anthropic.models.beta.messages.MessageCreateParams
-import android.util.Log
 import dev.martucc.raybanclaude.tools.AgentTool
-import dev.martucc.raybanclaude.tools.Args
-import dev.martucc.raybanclaude.tools.ToolOutput
-import dev.martucc.raybanclaude.tools.fail
 import java.text.SimpleDateFormat
-import java.time.Duration
 import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /**
- * Il "cervello": parla con Claude via API Anthropic, tiene la conversazione e gli da' due
- * strumenti: guardare attraverso la fotocamera degli occhiali e cercare sul web.
+ * Il "cervello": parla con Claude via OpenRouter (oppure con un server locale), tiene la
+ * conversazione e gli da' gli strumenti del telefono, la fotocamera degli occhiali e la ricerca web.
  */
 class ClaudeBrain(private val store: SecureStore) {
 
@@ -37,16 +18,16 @@ class ClaudeBrain(private val store: SecureStore) {
     fun onStatus(status: String)
   }
 
-  private var client: AnthropicClient? = null
-  private var clientKey: String? = null
-  private val history = mutableListOf<BetaMessageParam>()
   private var lastActivity = 0L
   private val turns = mutableListOf<Mind.Turn>()
   private val local =
-      LocalBrain(
-          config = { LocalBrain.Config(store.localUrl, store.localModel, store.localKey) },
+      ChatBrain(
+          config = { ChatBrain.Config(store.localUrl, store.localModel, store.localKey) },
           thinking = { Lang.str(R.string.st_thinking) },
       )
+  private val cloud = ChatBrain(config = ::cloudConfig, thinking = { Lang.str(R.string.st_thinking) })
+
+  private fun brain() = if (store.isLocal) local else cloud
 
   /** Cosa sa dell'utente e chi e' lui (dalla memoria a lungo termine). */
   @Volatile var memoryBlock: () -> String = { "" }
@@ -63,7 +44,7 @@ class ClaudeBrain(private val store: SecureStore) {
   }
 
   fun resetConversation() {
-    history.clear()
+    cloud.reset()
     local.reset()
     flushTurns()
   }
@@ -86,98 +67,19 @@ class ClaudeBrain(private val store: SecureStore) {
       withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         // Conversazione nuova dopo un po' di silenzio o se e' diventata lunga.
-        if (now - lastActivity > IDLE_RESET_MS || history.size > MAX_HISTORY) resetConversation()
+        if (now - lastActivity > IDLE_RESET_MS || brain().historySize > MAX_HISTORY) resetConversation()
         lastActivity = now
 
-        if (store.isLocal) {
-          val text = local.ask(systemPrompt(where), question, tools, status::onStatus, MAX_STEPS)
-              ?: return@withContext Lang.str(R.string.ans_too_long)
-          synchronized(this@ClaudeBrain) { turns += Mind.Turn(question, text) }
-          return@withContext text.ifEmpty { Lang.str(R.string.ans_empty) }
-        }
-        val c = clientOrThrow()
-
-        history += BetaMessageParam.ofUser(question)
-        val byName = tools.associateBy { it.name }
-
-        repeat(MAX_STEPS) {
-          val response = c.beta().messages().create(buildParams(where, tools))
-          // Rimanda indietro la risposta completa (thinking incluso), senza modificarla.
-          history += response.toParam()
-
-          when (response.stopReason().orElse(null)) {
-            BetaStopReason.TOOL_USE -> {
-              val results = mutableListOf<BetaContentBlockParam>()
-              response.content().forEach { block ->
-                val use = block.toolUse().orElse(null) ?: return@forEach
-                results += runTool(byName[use.name()], use.name(), use.id(), use._input(), status)
-              }
-              history += BetaMessageParam.ofUserOfContentBlockParams(results)
+        val text =
+            try {
+              brain().ask(systemPrompt(where), question, tools, status::onStatus, MAX_STEPS)
+                  ?: return@withContext Lang.str(R.string.ans_too_long)
+            } catch (e: ChatRefusalException) {
+              return@withContext Lang.str(R.string.ans_refusal)
             }
-            BetaStopReason.PAUSE_TURN -> Unit // ricerca web lunga: continua il turno
-            BetaStopReason.REFUSAL -> return@withContext Lang.str(R.string.ans_refusal)
-            else -> {
-              val text =
-                  response
-                      .content()
-                      .mapNotNull { it.text().orElse(null)?.text() }
-                      .joinToString(" ")
-                      .trim()
-              synchronized(this@ClaudeBrain) { turns += Mind.Turn(question, text) }
-              return@withContext text.ifEmpty { Lang.str(R.string.ans_empty) }
-            }
-          }
-        }
-        Lang.str(R.string.ans_too_long)
+        synchronized(this@ClaudeBrain) { turns += Mind.Turn(question, text) }
+        text.ifEmpty { Lang.str(R.string.ans_empty) }
       }
-
-  private fun textResult(id: String, text: String, error: Boolean = false) =
-      BetaContentBlockParam.ofToolResult(
-          BetaToolResultBlockParam.builder().toolUseId(id).content(text).isError(error).build()
-      )
-
-  private suspend fun runTool(
-      tool: AgentTool?,
-      name: String,
-      id: String,
-      input: JsonValue,
-      status: StatusListener,
-  ): BetaContentBlockParam {
-    if (tool == null) return textResult(id, "Strumento sconosciuto: $name", error = true)
-    @Suppress("UNCHECKED_CAST")
-    val args = runCatching { input.convert(Map::class.java) as Map<String, Any?> }.getOrNull() ?: emptyMap()
-    tool.status?.let(status::onStatus)
-    val out =
-        try {
-          tool.run(Args(args))
-        } catch (e: kotlinx.coroutines.CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          Log.e(TAG, "tool $name", e)
-          fail("Errore nello strumento: ${e.message ?: e.javaClass.simpleName}")
-        }
-    status.onStatus(Lang.str(R.string.st_thinking))
-    return when (out) {
-      is ToolOutput.Text -> textResult(id, out.text.ifBlank { "Fatto." }, out.error)
-      is ToolOutput.Image -> {
-        val blocks =
-            mutableListOf(
-                BetaToolResultBlockParam.Content.Block.ofImage(
-                    BetaBase64ImageSource.builder()
-                        .mediaType(BetaBase64ImageSource.MediaType.IMAGE_JPEG)
-                        .data(Base64.encodeToString(out.jpeg, Base64.NO_WRAP))
-                        .build()
-                )
-            )
-        out.note?.let {
-          blocks += BetaToolResultBlockParam.Content.Block.ofText(BetaTextBlockParam.builder().text(it).build())
-        }
-        BetaContentBlockParam.ofToolResult(
-            BetaToolResultBlockParam.builder().toolUseId(id).contentOfBlocks(blocks).build()
-        )
-      }
-    }
-  }
 
   /**
    * Una richiesta secca senza storia e senza strumenti (traduttore dal vivo, riassunti delle
@@ -186,43 +88,10 @@ class ClaudeBrain(private val store: SecureStore) {
   suspend fun quick(system: String, text: String, maxTokens: Long = 600L, model: String = QUICK_MODEL): String =
       withContext(Dispatchers.IO) {
         // In locale c'e' un solo modello: si usa quello per tutto.
-        if (store.isLocal) return@withContext local.quick(system, text, maxTokens)
-        val params =
-            MessageCreateParams.builder()
-                .model(model)
-                .maxTokens(maxTokens)
-                .system(system)
-                .addUserMessage(text)
-                .build()
-        clientOrThrow()
-            .beta()
-            .messages()
-            .create(params)
-            .content()
-            .mapNotNull { it.text().orElse(null)?.text() }
-            .joinToString(" ")
-            .trim()
+        if (store.isLocal) local.quick(system, text, maxTokens)
+        // Haiku solo se si usa Claude: con un altro modello scelto si resta su quello.
+        else cloud.quick(system, text, maxTokens, if (store.model.startsWith("anthropic/")) model else store.model)
       }
-
-  private fun buildParams(where: String?, tools: List<AgentTool>): MessageCreateParams {
-    val model = store.model
-    val b =
-        MessageCreateParams.builder()
-            .model(model)
-            .maxTokens(4096L)
-            .system(systemPrompt(where))
-            .outputConfig(
-                BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.of(store.effort)).build()
-            )
-            .addTool(BetaWebSearchTool20260318.builder().maxUses(5L).build())
-            .messages(history.toList())
-    tools.forEach { b.addTool(it.toBeta()) }
-    // Se il modello rifiuta per un falso positivo, l'API riprova da sola su un modello di riserva.
-    if (FALLBACK_MODELS.any { model.startsWith(it) }) {
-      b.fallbacksDefault().addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
-    }
-    return b.build()
-  }
 
   /** Prova la connessione al server locale (dalle impostazioni). */
   suspend fun testLocal(): String = withContext(Dispatchers.IO) { local.test() }
@@ -316,7 +185,7 @@ class ClaudeBrain(private val store: SecureStore) {
         .trimIndent() + localNote() + memorySection()
   }
 
-  /** Con un modello locale non c'e' la ricerca web di Anthropic. */
+  /** Con un modello locale non c'e' la ricerca web di OpenRouter. */
   private fun localNote(): String =
       if (!store.isLocal) ""
       else
@@ -329,26 +198,29 @@ class ClaudeBrain(private val store: SecureStore) {
     return if (block.isBlank()) "" else "\n\n--- Memoria ---\n$block"
   }
 
-  private fun clientOrThrow(): AnthropicClient {
-    val key = store.apiKey ?: throw IllegalStateException(Lang.str(R.string.err_no_key))
-    if (client == null || clientKey != key) {
-      client =
-          AnthropicOkHttpClient.builder()
-              .apiKey(key)
-              .timeout(Duration.ofSeconds(90))
-              .maxRetries(2)
-              .build()
-      clientKey = key
-    }
-    return client!!
-  }
+  /** OpenRouter: Claude con la ricerca web lato server e lo sforzo di ragionamento scelto. */
+  private fun cloudConfig(): ChatBrain.Config =
+      ChatBrain.Config(
+          url = OPENROUTER_URL,
+          model = store.model,
+          key = store.apiKey ?: throw IllegalStateException(Lang.str(R.string.err_no_key)),
+          adaptive = false,
+          serverTools =
+              listOf(
+                  JSONObject()
+                      .put("type", "openrouter:web_search")
+                      .put("parameters", JSONObject().put("max_uses", 5))
+              ),
+          extra = mapOf("reasoning" to JSONObject().put("effort", store.effort)),
+          headers = mapOf("HTTP-Referer" to Feedback.REPO, "X-OpenRouter-Title" to "Claude Glasses"),
+          retries = 2,
+      )
 
   companion object {
-    private const val TAG = "ClaudeBrain"
-    private const val QUICK_MODEL = "claude-haiku-5-5"
+    private const val OPENROUTER_URL = "https://openrouter.ai/api/v1"
+    private const val QUICK_MODEL = "anthropic/claude-haiku-5.5"
     private const val MAX_STEPS = 6
     private const val MAX_HISTORY = 40
     private const val IDLE_RESET_MS = 10 * 60 * 1000L
-    private val FALLBACK_MODELS = listOf("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5")
   }
 }

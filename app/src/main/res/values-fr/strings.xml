@@ -124,7 +124,7 @@
     <string name="g_quick_notes">Android ne laisse pas les apps changer le Wi-Fi : je vous ouvre le panneau.</string>
     <string name="g_quick_summary">Musique, lampe, ne pas déranger</string>
     <string name="g_quick_title">Commandes rapides</string>
-    <string name="g_start_notes">Dans l\'app Meta AI activez le Mode développeur, puis ici touchez « Connecter » et autorisez la caméra.\nDans les réglages collez votre clé API Anthropic (console.anthropic.com).\nActivez « Hey Claude » et les autorisations de la carte « À activer une fois ». La première fois je télécharge aussi la voix (de 26 à 126 Mo, en Wi-Fi uniquement).</string>
+    <string name="g_start_notes">Dans l\'app Meta AI activez le Mode développeur, puis ici touchez « Connecter » et autorisez la caméra.\nDans les réglages collez votre clé API OpenRouter (openrouter.ai/keys).\nActivez « Hey Claude » et les autorisations de la carte « À activer une fois ». La première fois je télécharge aussi la voix (de 26 à 126 Mo, en Wi-Fi uniquement).</string>
     <string name="g_start_summary">Trois étapes, une seule fois</string>
     <string name="g_start_title">Pour commencer</string>
     <string name="g_talk_examples">Hey Claude\nOkay Claude</string>
@@ -186,7 +186,7 @@
     <string name="help_support_sub">Claude Glasses est gratuit et open source. S\'il vous est utile, un don l\'aide à continuer.</string>
     <string name="home_glasses_not_linked">Lunettes non connectées</string>
     <string name="home_glasses_not_linked_sub">Je fonctionne aussi avec le téléphone seul, mais avec les lunettes c\'est autre chose.</string>
-    <string name="home_no_key">Clé API Anthropic manquante</string>
+    <string name="home_no_key">Clé API OpenRouter manquante</string>
     <string name="home_no_key_sub">Ajoutez-la dans les réglages et je suis prêt.</string>
     <string name="home_tap_or_say">Touchez la sphère ou dites « Hey Claude »</string>
     <string name="home_type_hint">Écrire à Claude…</string>
@@ -258,8 +258,8 @@
     <string name="sec_permissions">Autorisations spéciales</string>
     <string name="sec_sounds">Sons</string>
     <string name="sec_voice">Voix</string>
-    <string name="set_api_key">Clé API Anthropic</string>
-    <string name="set_api_key_needed">Nécessaire pour parler à Claude. Créez-la sur console.anthropic.com.</string>
+    <string name="set_api_key">Clé API OpenRouter</string>
+    <string name="set_api_key_needed">Nécessaire pour parler à Claude. Créez-la sur openrouter.ai/keys.</string>
     <string name="set_api_key_saved">Enregistrée et chiffrée sur le téléphone.</string>
     <string name="set_convo">Conversation continue</string>
     <string name="set_convo_sub">Après ma réponse je réécoute tout seul</string>
@@ -274,6 +274,10 @@
     <string name="set_meta_sub">J\'entends « Hey Claude » avec la reconnaissance des lunettes. Pendant ce temps les lunettes sont occupées : pavé tactile, bouton de capture et « Hey Meta » ne répondent pas. Je le coupe tout seul pendant la musique ou la vidéo.</string>
     <string name="set_meta_title">Écoute via Meta (expérimental)</string>
     <string name="set_model">Modèle</string>
+    <string name="set_model_other">Ou n\'importe quel modèle OpenRouter : cherche-le ou tape son ID.</string>
+    <string name="set_model_search">Rechercher, ex. gpt, gemini, deepseek</string>
+    <string name="set_model_no_vision">texte seul, ne voit pas les photos</string>
+    <string name="set_model_unknown">Absent de la liste des modèles OpenRouter qui utilisent des outils : il risque de ne pas marcher.</string>
     <string name="set_music_glasses">Je vous entends via les lunettes, mais la musique passe en qualité appel tant qu\'elle joue.</string>
     <string name="set_music_off">Pas de « Hey Claude » pendant la musique : mettez en pause en touchant les lunettes.</string>
     <string name="set_music_phone">Je vous entends via le micro du téléphone, la musique reste parfaite. Mieux si le téléphone n\'est pas au fond de la poche.</string>

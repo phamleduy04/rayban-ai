@@ -1,8 +1,5 @@
 package dev.martucc.raybanclaude.tools
 
-import com.anthropic.core.JsonValue
-import com.anthropic.models.beta.messages.BetaTool
-
 /** Cosa restituisce uno strumento a Claude. */
 sealed interface ToolOutput {
   data class Text(val text: String, val error: Boolean = false) : ToolOutput
@@ -70,17 +67,4 @@ class AgentTool(
     /** Testo da mostrare nell'app mentre lo strumento lavora. */
     val status: String? = null,
     val run: suspend (Args) -> ToolOutput,
-) {
-  fun toBeta(): BetaTool {
-    val props = BetaTool.InputSchema.Properties.builder()
-    params.forEach { p ->
-      val schema = mutableMapOf<String, Any>("type" to p.type, "description" to p.description)
-      p.enum?.let { schema["enum"] = it }
-      props.putAdditionalProperty(p.name, JsonValue.from(schema))
-    }
-    val schema = BetaTool.InputSchema.builder().properties(props.build())
-    val required = params.filter { it.required }.map { it.name }
-    if (required.isNotEmpty()) schema.required(required)
-    return BetaTool.builder().name(name).description(description).inputSchema(schema.build()).build()
-  }
-}
+)

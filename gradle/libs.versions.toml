@@ -1,17 +1,16 @@
 [versions]
-agp = "8.11.1"
-kotlin = "2.2.21"
+agp = "9.5.3"
+kotlin = "2.5.0"
 activityCompose = "1.13.0"
-composeBom = "2026.05.01"
-mwdat = "1.1.0"
-lifecycle = "2.10.0"
+composeBom = "2026.12.00"
+mwdat = "1.1.1"
+lifecycle = "2.11.1"
 exifInterface = "1.4.2"
-anthropic = "3.17.0"
-coroutines = "1.10.2"
-coreKtx = "1.16.0"
-okhttp = "4.12.0"
+coroutines = "1.11.0"
+coreKtx = "1.19.1"
+okhttp = "5.5.1"
 vosk = "0.3.75"
-commonsCompress = "1.27.1"
+commonsCompress = "1.28.0"
 healthConnect = "1.1.0"
 
 [libraries]
@@ -25,7 +24,6 @@ androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterfa
 mwdat-core = { group = "com.meta.wearable", name = "mwdat-core", version.ref = "mwdat" }
 mwdat-camera = { group = "com.meta.wearable", name = "mwdat-camera", version.ref = "mwdat" }
 mwdat-speech = { group = "com.meta.wearable", name = "mwdat-speech", version.ref = "mwdat" }
-anthropic-java = { group = "com.anthropic", name = "anthropic-java", version.ref = "anthropic" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -36,5 +34,4 @@ commons-compress = { group = "org.apache.commons", name = "commons-compress", ve
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-jetbrains-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

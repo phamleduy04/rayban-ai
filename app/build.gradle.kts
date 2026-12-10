@@ -2,10 +2,9 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
   alias(libs.plugins.android.application)
-  alias(libs.plugins.jetbrains.kotlin.android)
   alias(libs.plugins.compose.compiler)
   // Screenshot della grafica in CI (nessun telefono necessario).
-  id("app.cash.paparazzi") version "2.0.0-alpha02"
+  id("app.cash.paparazzi") version "2.0.0-alpha05.1"
 }
 
 // Firma stabile: in CI il keystore arriva dai secret di GitHub, cosi' ogni APK nuovo
@@ -14,7 +13,7 @@ val ciKeystore = System.getenv("SIGNING_KEYSTORE_PATH")?.let { file(it) }?.takeI
 
 android {
   namespace = "dev.martucc.raybanclaude"
-  compileSdk = 36
+  compileSdk { version = release(37) { minorApiLevel = 2 } }
 
   defaultConfig {
     applicationId = "dev.martucc.raybanclaude"
@@ -43,7 +42,6 @@ android {
 
   buildTypes {
     release {
-      // Niente R8: l'SDK Anthropic usa Jackson/reflection e non vale la pena rischiare.
       isMinifyEnabled = false
       signingConfig =
           if (ciKeystore != null) signingConfigs.getByName("ci")
@@ -91,14 +89,13 @@ dependencies {
   implementation(libs.mwdat.core)
   implementation(libs.mwdat.camera)
   implementation(libs.mwdat.speech)
-  implementation(libs.anthropic.java)
   implementation(libs.androidx.core.ktx)
   implementation(libs.okhttp)
   implementation(libs.vosk.android)
   implementation(libs.commons.compress)
   implementation(libs.health.connect)
   testImplementation("junit:junit:4.13.2")
-  testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+  testImplementation("com.squareup.okhttp3:mockwebserver:5.5.1")
   // org.json vero (quello di android.jar nei test e' solo uno stub).
-  testImplementation("org.json:json:20250517")
+  testImplementation("org.json:json:20260814")
 }

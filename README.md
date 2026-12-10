@@ -31,11 +31,11 @@ the glasses' microphone and hear the answer in their speakers. Ask about what yo
 Claude takes a photo with the glasses' camera and looks for itself. It can also use your phone:
 calls, messages, maps, music, timers, reminders, calendar, weather and news.
 
-Everything runs on your phone and talks straight to the Anthropic API with **your own API key**.
-No server in between, no account to create, your memory stays on the device.
+Everything runs on your phone and talks straight to [OpenRouter](https://openrouter.ai) with **your own API key**.
+No server of ours in between, your memory stays on the device.
 
 > [!NOTE]
-> A community side project, **not affiliated with Meta or Anthropic**. Ray-Ban Meta third-party
+> A community side project, **not affiliated with Meta, Anthropic or OpenRouter**. Ray-Ban Meta third-party
 > access needs Developer Mode in the Meta AI app.
 
 ### Try saying
@@ -86,7 +86,7 @@ listens, answers and speaks in that language too.
 glasses ──BT──▶ mic ─▶ speech recognition (Android, or Meta on-glasses speech)
                               │
                               ▼
-                    Anthropic API (Claude) ◀── photo from the glasses
+                    OpenRouter (Claude) ◀── photo from the glasses
                               │                (Meta Wearables Device Access Toolkit,
                               ▼                 only when needed)
 glasses ◀──BT── voice (Android TTS / neural voice on the phone)
@@ -94,8 +94,9 @@ glasses ◀──BT── voice (Android TTS / neural voice on the phone)
 
 - **Camera**: [Meta Wearables Device Access Toolkit](https://wearables.developer.meta.com/) 1.1.0.
   The camera stream only starts for the photo and stops right after (battery, privacy LED).
-- **Claude**: official Java SDK `com.anthropic:anthropic-java`, direct calls from the phone to
-  `api.anthropic.com`. Model and effort are configurable in Settings.
+- **Claude**: direct calls from the phone to the OpenRouter chat-completions API
+  (`openrouter.ai/api/v1`). Default model `anthropic/claude-opus-5.5`, also Sonnet 5.5 and Haiku 5.5.
+  Web search uses OpenRouter's `openrouter:web_search` tool. Model and effort are configurable in Settings.
 - **Keys**: encrypted with AES-256-GCM, key held in the Android Keystore; app backups are disabled.
 - **All processing on the phone**, never on the glasses.
 
@@ -103,8 +104,8 @@ glasses ◀──BT── voice (Android TTS / neural voice on the phone)
 
 - Ray-Ban Meta glasses (tested on Gen 2) paired with the **Meta AI** app.
 - An Android phone, **Android 12+, 64-bit ARM** (arm64-v8a).
-- **Your own Anthropic API key** from [console.anthropic.com](https://console.anthropic.com).
-  Usage is billed to you by Anthropic, so set a low monthly spending limit.
+- **Your own OpenRouter API key** from [openrouter.ai/keys](https://openrouter.ai/keys) (starts with
+  `sk-or-`). Usage is billed to you by OpenRouter (credits), so set a credit limit on the key.
   Or, if you prefer, a **self-hosted model** (Ollama, LM Studio…): see
   [Use a local model](#use-a-local-model-ollama-lm-studio).
 - **Developer Mode** enabled in the Meta AI app (third-party apps can't use the glasses' camera
@@ -112,8 +113,8 @@ glasses ◀──BT── voice (Android TTS / neural voice on the phone)
 
 ## Install
 
-1. **API key**: create one at [console.anthropic.com](https://console.anthropic.com) and set a
-   monthly spending limit.
+1. **API key**: create one at [openrouter.ai/keys](https://openrouter.ai/keys) and set a
+   credit limit on it.
 2. **Meta Developer Mode**: in the Meta AI app go to Settings → App info, tap the version number
    several times until Developer Mode appears, then turn it on.
 3. **APK**: on your phone tap
@@ -129,7 +130,7 @@ Updates install over the previous version and keep your settings and memory.
 ## Use a local model (Ollama, LM Studio…)
 
 You can swap Claude for any server with an **OpenAI-compatible** chat API: Ollama, LM Studio,
-llama.cpp server, vLLM, LocalAI, OpenRouter and so on. No Anthropic key needed.
+llama.cpp server, vLLM, LocalAI and so on. No OpenRouter key needed.
 
 1. Start the server so the phone can reach it. With Ollama on your PC:
    `OLLAMA_HOST=0.0.0.0 ollama serve`, then `ollama pull gemma4:26b` (Gemma 4 26B A4B: tools
@@ -210,6 +211,6 @@ A ⭐ on the repo helps too. Thank you!
 
 ## Disclaimer
 
-Not affiliated with, endorsed by or sponsored by Meta or Anthropic. Ray-Ban is a trademark of
+Not affiliated with, endorsed by or sponsored by Meta, Anthropic or OpenRouter. Ray-Ban is a trademark of
 Luxottica; Meta and Claude are trademarks of their owners. Use at your own risk, especially while
 driving: keep your eyes on the road.

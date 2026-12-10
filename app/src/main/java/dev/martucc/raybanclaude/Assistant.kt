@@ -6,10 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.core.content.ContextCompat
-import com.anthropic.errors.AnthropicIoException
-import com.anthropic.errors.AnthropicServiceException
-import com.anthropic.errors.RateLimitException
-import com.anthropic.errors.UnauthorizedException
 import android.app.NotificationManager
 import android.media.AudioManager
 import dev.martucc.raybanclaude.tools.Toolbox
@@ -55,9 +51,9 @@ object Assistant {
       val partial: String = "",
       val history: List<Exchange> = emptyList(),
       val hasApiKey: Boolean = false,
-      /** Pronto a rispondere (chiave Anthropic, oppure server locale configurato). */
+      /** Pronto a rispondere (chiave OpenRouter, oppure server locale configurato). */
       val ready: Boolean = false,
-      val provider: String = SecureStore.PROVIDER_ANTHROPIC,
+      val provider: String = SecureStore.PROVIDER_OPENROUTER,
       val localUrl: String = "",
       val localModel: String = "",
       val hasLocalKey: Boolean = false,
@@ -310,7 +306,7 @@ object Assistant {
     prepareVoice()
   }
 
-  /** Sceglie il cervello: Claude (Anthropic) o un server compatibile OpenAI (Ollama...). */
+  /** Sceglie il cervello: Claude (OpenRouter) o un server compatibile OpenAI (Ollama...). */
   fun setProvider(provider: String) {
     store.provider = provider
     brain.resetConversation()
@@ -343,9 +339,20 @@ object Assistant {
     }
   }
 
+  /** Catalogo dei modelli OpenRouter per le impostazioni; null se non si riesce a scaricarlo. */
+  suspend fun loadModels(): List<OpenRouterModels.Model>? =
+      try {
+        OpenRouterModels.list()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.w(TAG, "models", e)
+        null
+      }
+
   private fun localError(e: Exception): String =
       when (e) {
-        is LocalLlmException ->
+        is ChatApiException ->
             if (e.status == 401 || e.status == 403) Lang.str(R.string.err_api_key)
             else if (e.status == 404) Lang.str(R.string.err_local_404, store.localModel)
             else Lang.str(R.string.err_local_status, e.status)
@@ -839,20 +846,17 @@ object Assistant {
           brain.ask(prompt, toolbox.all(), where) { s -> _ui.update { it.copy(status = s) } }
         } catch (e: CancellationException) {
           throw e
-        } catch (e: LocalLlmException) {
-          Log.e(TAG, "local API error", e)
-          localError(e)
+        } catch (e: ChatApiException) {
+          Log.e(TAG, "API error", e)
+          if (store.isLocal) localError(e)
+          else
+              when (e.status) {
+                401 -> Lang.str(R.string.err_api_key)
+                429 -> Lang.str(R.string.err_rate)
+                else -> Lang.str(R.string.err_api_status, e.status)
+              }
         } catch (e: java.io.IOException) {
           if (store.isLocal) localError(e) else Lang.str(R.string.err_offline)
-        } catch (e: UnauthorizedException) {
-          Lang.str(R.string.err_api_key)
-        } catch (e: RateLimitException) {
-          Lang.str(R.string.err_rate)
-        } catch (e: AnthropicIoException) {
-          Lang.str(R.string.err_offline)
-        } catch (e: AnthropicServiceException) {
-          Log.e(TAG, "API error", e)
-          Lang.str(R.string.err_api_status, e.statusCode())
         } catch (e: Exception) {
           Log.e(TAG, "ask failed", e)
           Lang.str(R.string.err_wrong, e.message ?: "")

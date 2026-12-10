@@ -21,7 +21,7 @@ Never paste your API keys, and check logs and screenshots for personal data befo
 3. Code style: Kotlin, 2-space indentation, follow the style of the file you're editing.
    Comments in the code are mostly Italian today; English is fine for new code.
 4. Don't commit secrets, keystores, API keys or personal data. New features that send data
-   anywhere other than the Anthropic API must be opt-in and explained in the UI.
+   anywhere other than OpenRouter must be opt-in and explained in the UI.
 5. CI (`PR check`) builds your PR without any secrets. First-time contributors' runs wait for
    maintainer approval. You'll find a debug-signed APK in the run's artifacts.
 
@@ -29,7 +29,8 @@ Never paste your API keys, and check logs and screenshots for personal data befo
 
 - `app/src/main/java/dev/martucc/raybanclaude/`
   - `Assistant.kt`: the conversation loop (listen, think, speak) and app state.
-  - `ClaudeBrain.kt`: Anthropic API calls and the system prompt.
+  - `ClaudeBrain.kt`: OpenRouter calls and the system prompt.
+  - `ChatBrain.kt`: the OpenAI-compatible chat-completions client, shared by OpenRouter and local servers.
   - `tools/Toolbox.kt`: everything Claude can do (camera, calls, timers, weather…).
   - `GlassesManager.kt`: Meta Wearables toolkit (camera, session).
   - `VoiceIO.kt`, `WakeWordDetector.kt`, `NeuralVoice.kt`: audio in and out.

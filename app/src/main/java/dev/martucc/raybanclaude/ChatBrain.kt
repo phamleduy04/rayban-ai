@@ -14,25 +14,41 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Errore HTTP da un server compatibile OpenAI (Ollama, LM Studio, llama.cpp, vLLM...). */
-class LocalLlmException(val status: Int, val body: String) : IOException("HTTP $status: ${body.take(300)}")
+/** Errore HTTP da un server "chat completions" (OpenRouter, Ollama, LM Studio, llama.cpp, vLLM...). */
+class ChatApiException(val status: Int, val body: String) : IOException("HTTP $status: ${body.take(300)}")
+
+/** Il modello ha rifiutato di rispondere (finish_reason "content_filter"). */
+class ChatRefusalException : Exception("refused")
 
 /**
- * Il cervello alternativo: un qualsiasi server con API "chat completions" compatibile OpenAI,
- * per esempio Ollama sul PC di casa (http://192.168.1.10:11434/v1).
+ * Client per l'API "chat completions" compatibile OpenAI. Serve sia OpenRouter (Claude nel cloud)
+ * sia un server locale, per esempio Ollama sul PC di casa (http://192.168.1.10:11434/v1).
  *
- * I modelli locali sono molto diversi tra loro, quindi si adatta da solo:
- * - se il server rifiuta gli strumenti, riprova senza (solo chiacchiera);
- * - se il modello non vede le immagini, la foto viene sostituita da una nota testuale.
- * La ricerca web lato server di Anthropic qui non esiste.
+ * Si adatta da solo, perche' i modelli sono molto diversi:
+ * - se il modello non vede le immagini, la foto viene sostituita da una nota testuale;
+ * - solo con i server locali ([Config.adaptive]): se il server rifiuta gli strumenti, riprova senza.
  */
-class LocalBrain(
+class ChatBrain(
     private val config: () -> Config,
     /** Testo di stato "sto pensando" (dall'app; nei test una stringa fissa). */
     private val thinking: () -> String,
 ) {
-  /** Indirizzo base (fino a /v1), nome del modello, chiave facoltativa. */
-  data class Config(val url: String, val model: String, val key: String?)
+  data class Config(
+      /** Indirizzo base (fino a /v1). */
+      val url: String,
+      val model: String,
+      /** Chiave facoltativa (Ollama non la chiede), mandata come Bearer. */
+      val key: String?,
+      /** Su un 4xx toglie anche gli strumenti e riprova: solo per i server locali. */
+      val adaptive: Boolean = true,
+      /** Strumenti eseguiti dal server (es. ricerca web di OpenRouter), aggiunti a quelli del telefono. */
+      val serverTools: List<JSONObject> = emptyList(),
+      /** Campi in piu' nella richiesta di un turno completo (es. "reasoning"). */
+      val extra: Map<String, Any> = emptyMap(),
+      val headers: Map<String, String> = emptyMap(),
+      /** Nuovi tentativi su errori di rete, 408, 429 e 5xx. */
+      val retries: Int = 0,
+  )
 
   private val http =
       OkHttpClient.Builder()
@@ -50,19 +66,23 @@ class LocalBrain(
   private var toolsOk = true
   private var visionOk = true
 
+  val historySize: Int
+    get() = history.size
+
   fun reset() = history.clear()
 
-  private fun checkCaps() {
-    val c = config()
+  private fun checkCaps(c: Config) {
     val id = "${c.url}|${c.model}"
     if (capsFor != id) {
+      // Modello cambiato: la storia (foto, chiamate, ragionamento) era per l'altro, si riparte.
+      if (capsFor != null) history.clear()
       capsFor = id
       toolsOk = true
       visionOk = true
     }
   }
 
-  /** Un turno completo con strumenti; [system] e' lo stesso prompt usato per Claude. */
+  /** Un turno completo con strumenti. Restituisce null se servono troppi passaggi. */
   suspend fun ask(
       system: String,
       question: String,
@@ -70,20 +90,44 @@ class LocalBrain(
       status: (String) -> Unit,
       maxSteps: Int,
   ): String? {
-    checkCaps()
+    // Una sola configurazione per tutto il turno, anche se le impostazioni cambiano nel frattempo.
+    val c = config()
+    checkCaps(c)
     if (history.size > MAX_HISTORY) history.clear()
+    val turnStart = history.size
     history += JSONObject().put("role", "user").put("content", question)
     val byName = tools.associateBy { it.name }
 
+    // Il turno bloccato sparisce dalla storia, cosi' la domanda dopo non lo rimanda.
+    fun dropTurn() {
+      while (history.size > turnStart) history.removeAt(history.size - 1)
+    }
+
     repeat(maxSteps) {
-      val msg = chat(system, if (toolsOk) tools else emptyList())
-      val calls = msg.optJSONArray("tool_calls")?.takeIf { it.length() > 0 }
-      // Rimando indietro il messaggio dell'assistente cosi' com'e' (con le eventuali chiamate).
-      history += JSONObject().put("role", "assistant").apply {
-        put("content", msg.optString("content", ""))
-        if (calls != null) put("tool_calls", calls)
+      val choice =
+          try {
+            chat(c, system, if (toolsOk) tools else emptyList())
+          } catch (e: ChatApiException) {
+            // 403 = blocco (rifiuto, moderazione, guardrail): rifiuto riconosciuto o errore com'e'.
+            if (e.status == 403) {
+              dropTurn()
+              if (isPolicyBlock(e.body)) throw ChatRefusalException()
+            }
+            throw e
+          }
+      if (choice.optString("finish_reason") == "content_filter") {
+        dropTurn()
+        throw ChatRefusalException()
       }
-      if (calls == null) return cleanText(msg.optString("content", ""))
+      val msg = choice.getJSONObject("message")
+      val calls = msg.optJSONArray("tool_calls")?.takeIf { it.length() > 0 }
+      // Rimando indietro il messaggio dell'assistente (chiamate e ragionamento inclusi).
+      history += JSONObject().put("role", "assistant").apply {
+        put("content", msg.content())
+        if (calls != null) put("tool_calls", calls)
+        msg.optJSONArray("reasoning_details")?.let { put("reasoning_details", it) }
+      }
+      if (calls == null) return cleanText(msg.content())
 
       val photos = mutableListOf<ByteArray>()
       for (i in 0 until calls.length()) {
@@ -125,42 +169,55 @@ class LocalBrain(
     return null
   }
 
-  /** Richiesta secca senza storia ne' strumenti. */
-  fun quick(system: String, text: String, maxTokens: Long): String {
+  /** Richiesta secca senza storia ne' strumenti; [model] null = quello della configurazione. */
+  fun quick(system: String, text: String, maxTokens: Long, model: String? = null): String {
+    val c = config()
     val messages =
         JSONArray()
             .put(JSONObject().put("role", "system").put("content", system))
             .put(JSONObject().put("role", "user").put("content", text))
-    val body = JSONObject().put("model", config().model).put("messages", messages).put("max_tokens", maxTokens).put("stream", false)
-    return cleanText(post(body).optString("content", ""))
+    val body =
+        JSONObject()
+            .put("model", model ?: c.model)
+            .put("messages", messages)
+            .put("max_tokens", maxTokens)
+            .put("stream", false)
+    return cleanText(post(c, body).getJSONObject("message").content())
   }
 
   /** Prova veloce dalle impostazioni: restituisce la risposta del modello. */
   fun test(): String = quick("Reply with one short sentence.", "Say hi.", 40)
 
-  /** Chiede una risposta; se il server non accetta strumenti o immagini, si adatta e riprova. */
-  private fun chat(system: String, tools: List<AgentTool>): JSONObject {
+  /** Chiede una risposta; un server locale che non accetta strumenti o immagini si adatta e riprova. */
+  private fun chat(c: Config, system: String, tools: List<AgentTool>): JSONObject {
     while (true) {
       val messages = JSONArray().put(JSONObject().put("role", "system").put("content", system))
       history.forEach { messages.put(it) }
       val body =
           JSONObject()
-              .put("model", config().model)
+              .put("model", c.model)
               .put("messages", messages)
               .put("max_tokens", 4096)
               .put("stream", false)
-      if (tools.isNotEmpty() && toolsOk) body.put("tools", JSONArray().apply { tools.forEach { put(it.toOpenAi()) } })
+      c.extra.forEach { (k, v) -> body.put(k, v) }
+      val allTools = JSONArray()
+      if (toolsOk) tools.forEach { allTools.put(it.toOpenAi()) }
+      c.serverTools.forEach { allTools.put(it) }
+      if (allTools.length() > 0) body.put("tools", allTools)
       try {
-        return post(body)
-      } catch (e: LocalLlmException) {
-        if (e.status !in 400..499) throw e
+        return post(c, body)
+      } catch (e: ChatApiException) {
+        // Un 403 e' un blocco (rifiuto, moderazione, guardrail): mai riprovare togliendo qualcosa.
+        if (e.status !in 400..499 || e.status == 403) throw e
         val err = e.body.lowercase()
         when {
+          // Anche su OpenRouter: un modello solo testo rifiuta la foto, si continua senza.
           visionOk && hasImages() && (IMAGE_HINTS.any { it in err } || !toolsOk) -> {
             log("model can't see images, dropping them: ${e.body.take(200)}")
             visionOk = false
             stripImages()
           }
+          !c.adaptive -> throw e
           toolsOk && body.has("tools") -> {
             log("server refused tools, retrying without: ${e.body.take(200)}")
             toolsOk = false
@@ -185,22 +242,39 @@ class LocalBrain(
     }
   }
 
-  /** POST /chat/completions, restituisce choices[0].message. */
-  private fun post(body: JSONObject): JSONObject {
-    val c = config()
+  /** POST /chat/completions, restituisce choices[0] (message + finish_reason). */
+  private fun post(c: Config, body: JSONObject): JSONObject {
     val base = c.url.trim().trimEnd('/')
-    require(base.isNotEmpty()) { "Local server address not set" }
+    require(base.isNotEmpty()) { "Server address not set" }
     val req =
         Request.Builder()
             .url("$base/chat/completions")
             .post(body.toString().toRequestBody(JSON))
-            .apply { c.key?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer $it") } }
+            .apply {
+              c.key?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer $it") }
+              c.headers.forEach { (k, v) -> header(k, v) }
+            }
             .build()
-    http.newCall(req).execute().use { res ->
-      val text = res.body?.string().orEmpty()
-      if (!res.isSuccessful) throw LocalLlmException(res.code, text)
-      val json = JSONObject(text)
-      return json.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+    var attempt = 0
+    while (true) {
+      try {
+        http.newCall(req).execute().use { res ->
+          val text = res.body?.string().orEmpty()
+          if (!res.isSuccessful) throw ChatApiException(res.code, text)
+          val json = JSONObject(text)
+          // OpenRouter puo' rispondere 200 con un oggetto "error", al posto della scelta o dentro.
+          val choice = json.optJSONArray("choices")?.optJSONObject(0)
+          val error = choice?.optJSONObject("error") ?: json.optJSONObject("error")
+          if (choice == null || error != null) throw ChatApiException(error?.optInt("code", 502) ?: 502, text)
+          return choice
+        }
+      } catch (e: IOException) {
+        val retryable = e !is ChatApiException || e.status == 408 || e.status == 429 || e.status >= 500
+        if (!retryable || attempt >= c.retries) throw e
+        attempt++
+        log("retry $attempt after: ${e.message?.take(200)}")
+        Thread.sleep(RETRY_DELAY_MS * attempt)
+      }
     }
   }
 
@@ -234,13 +308,31 @@ class LocalBrain(
   }
 
   companion object {
-    private const val TAG = "LocalBrain"
+    private const val TAG = "ChatBrain"
     private const val MAX_HISTORY = 40
+    private const val RETRY_DELAY_MS = 1_000L
     private val JSON = "application/json".toMediaType()
     private const val NO_VISION_NOTE =
         "The photo was taken but this model cannot see images. Tell the user briefly that vision " +
             "needs a model with image support (e.g. a 'vision' model)."
     private val IMAGE_HINTS = listOf("image", "vision", "multimodal", "image_url")
+    private val POLICY_ERRORS = setOf("refusal", "content_policy_violation")
+
+    /** Blocco di OpenRouter: rifiuto o filtro tipizzato, oppure input segnalato dalla moderazione. */
+    private fun isPolicyBlock(body: String): Boolean {
+      // Stesso ordine di post(): prima l'errore dentro la scelta, poi quello in cima.
+      val meta =
+          runCatching {
+                val json = JSONObject(body)
+                val error = json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("error") ?: json.optJSONObject("error")
+                error?.optJSONObject("metadata")
+              }
+              .getOrNull() ?: return false
+      return meta.optString("error_type") in POLICY_ERRORS || meta.has("flagged_input") || meta.has("reasons")
+    }
+
+    /** Su Android optString trasforma un null JSON nel testo "null". */
+    private fun JSONObject.content(): String = if (isNull("content")) "" else optString("content", "")
 
     /** Tolgo il ragionamento dei modelli "thinking" (<think>...</think>) dal testo da leggere. */
     fun cleanText(s: String): String = s.replace(Regex("(?s)<think>.*?</think>"), "").trim()

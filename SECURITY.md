@@ -14,11 +14,11 @@ soon as possible; this is a hobby project, so please allow a few days.
 ## Scope
 
 - The Android app in this repository and its CI workflows.
-- Not in scope: Meta's apps and toolkit, the Anthropic API, Cartesia, or third-party apps.
+- Not in scope: Meta's apps and toolkit, OpenRouter, the model providers behind it, Cartesia, or third-party apps.
 
 ## How the app protects your data
 
 - API keys are encrypted with AES-256-GCM using a key in the Android Keystore; backups are off.
-- Memory, notes and settings stay on the phone. Conversations go only to the Anthropic API
-  (and speech to the voice provider you pick).
+- Memory, notes and settings stay on the phone. Conversations go only to OpenRouter
+  (which forwards them to the model provider, e.g. Anthropic), and speech goes to the voice provider you pick.
 - Pull request builds run without any secrets; release signing keys live in GitHub Secrets.

@@ -33,6 +33,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,7 @@ import dev.martucc.raybanclaude.Assistant
 import dev.martucc.raybanclaude.BuildConfig
 import dev.martucc.raybanclaude.GlassesManager
 import dev.martucc.raybanclaude.NeuralVoice
+import dev.martucc.raybanclaude.OpenRouterModels
 import dev.martucc.raybanclaude.SecureStore
 
 /** Applica le impostazioni cambiando un solo campo alla volta. */
@@ -226,7 +228,7 @@ fun SettingsScreen(
       Spacer(Modifier.height(8.dp))
       Segmented(
           listOf(
-              SecureStore.PROVIDER_ANTHROPIC to stringResource(R.string.set_provider_claude),
+              SecureStore.PROVIDER_OPENROUTER to stringResource(R.string.set_provider_claude),
               SecureStore.PROVIDER_OPENAI to stringResource(R.string.set_provider_local),
           ),
           ui.provider,
@@ -248,7 +250,7 @@ fun SettingsScreen(
           OutlinedTextField(
               value = key,
               onValueChange = { key = it },
-              placeholder = { Text(if (ui.hasApiKey) stringResource(R.string.set_replace_key) else "sk-ant-…") },
+              placeholder = { Text(if (ui.hasApiKey) stringResource(R.string.set_replace_key) else "sk-or-…") },
               singleLine = true,
               visualTransformation = PasswordVisualTransformation(),
               shape = RoundedCornerShape(14.dp),
@@ -269,11 +271,13 @@ fun SettingsScreen(
         Text(stringResource(R.string.set_model), style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(8.dp))
         Segmented(
-            listOf("claude-opus-5-5" to "Opus", "claude-sonnet-5-5" to "Sonnet", "claude-haiku-5-5" to "Haiku"),
+            listOf("anthropic/claude-opus-5.5" to "Opus", "anthropic/claude-sonnet-5.5" to "Sonnet", "anthropic/claude-haiku-5.5" to "Haiku"),
             ui.model,
         ) {
           apply(ui, model = it)
         }
+        Spacer(Modifier.height(10.dp))
+        ModelPicker(ui)
         Spacer(Modifier.height(14.dp))
         Text(stringResource(R.string.set_effort), style = MaterialTheme.typography.titleSmall)
         Text(stringResource(R.string.set_effort_sub), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
@@ -300,6 +304,56 @@ fun SettingsScreen(
 }
 
 /** Server compatibile OpenAI (Ollama, LM Studio, llama.cpp...): indirizzo, modello, chiave facoltativa. */
+/** ID OpenRouter completo: autore/modello, senza spazi. */
+private val MODEL_ID = Regex("[^\\s/]+/[^\\s/]+")
+
+/** Un modello OpenRouter qualsiasi: cerca nel catalogo oppure scrivi l'ID a mano. */
+@Composable
+private fun ModelPicker(ui: Assistant.UiState) {
+  var query by remember(ui.model) { mutableStateOf(ui.model) }
+  // null finche' il catalogo non arriva (o se non si scarica): allora si accetta qualsiasi ID.
+  var models by remember { mutableStateOf<List<OpenRouterModels.Model>?>(null) }
+  LaunchedEffect(Unit) { models = Assistant.loadModels() }
+  val typed = query.trim()
+  val matches = if (typed == ui.model) emptyList() else OpenRouterModels.filter(models.orEmpty(), typed).take(8)
+  val complete = MODEL_ID.matches(typed)
+  // Gli alias (es. ~anthropic/claude-opus-latest) non sono nel catalogo: avviso, non blocco.
+  val unknown = complete && typed != ui.model && models?.none { it.id == typed } == true
+
+  Text(stringResource(R.string.set_model_other), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+  Spacer(Modifier.height(6.dp))
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = { query = it },
+        placeholder = { Text(stringResource(R.string.set_model_search)) },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.weight(1f),
+    )
+    Spacer(Modifier.width(8.dp))
+    // Un ID scritto a mano (deve avere la forma autore/modello).
+    Button(onClick = { apply(ui, model = typed) }, enabled = typed != ui.model && complete) {
+      Text(stringResource(R.string.action_save))
+    }
+  }
+  if (unknown) {
+    Text(stringResource(R.string.set_model_unknown), style = MaterialTheme.typography.bodySmall, color = Palette.Warn)
+  }
+  matches.forEach { m ->
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { apply(ui, model = m.id) }.padding(horizontal = 6.dp, vertical = 8.dp)
+    ) {
+      Text(m.name, style = MaterialTheme.typography.bodyMedium)
+      Text(
+          if (m.vision) m.id else "${m.id} · ${stringResource(R.string.set_model_no_vision)}",
+          style = MaterialTheme.typography.bodySmall,
+          color = Palette.TextDim,
+      )
+    }
+  }
+}
+
 @Composable
 private fun LocalServerPanel(ui: Assistant.UiState) {
   var url by remember(ui.localUrl) { mutableStateOf(ui.localUrl) }
