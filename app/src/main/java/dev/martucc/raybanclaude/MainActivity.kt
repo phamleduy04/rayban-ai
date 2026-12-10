@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.meta.wearable.dat.core.Wearables
 import com.meta.wearable.dat.core.types.Permission
@@ -53,9 +54,7 @@ class MainActivity : ComponentActivity() {
       return
     }
     Assistant.init(this)
-    glasses.askCameraPermission = {
-      runOnUiThread { runCatching { glassesCameraPermission.launch(Permission.CAMERA) } }
-    }
+    glasses.askCameraPermission = { runOnUiThread { askCameraNowOrOnReturn() } }
     Assistant.requestHealth = { perms ->
       runOnUiThread {
         runCatching { healthPermissions.launch(perms) }.onFailure {
@@ -93,7 +92,19 @@ class MainActivity : ComponentActivity() {
         )
     )
     if (sdkInitialized) lifecycleScope.launch { glasses.refreshCameraPermission() }
+    if (cameraAskPending) {
+      cameraAskPending = false
+      runCatching { glassesCameraPermission.launch(Permission.CAMERA) }
+    }
     Assistant.refreshHealth()
+  }
+
+  // Meta AI's camera prompt can only open while this screen is visible; otherwise wait for onStart.
+  private var cameraAskPending = false
+
+  private fun askCameraNowOrOnReturn() {
+    cameraAskPending = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    if (!cameraAskPending) runCatching { glassesCameraPermission.launch(Permission.CAMERA) }
   }
 
   override fun onDestroy() {

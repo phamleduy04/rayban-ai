@@ -76,9 +76,20 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
     if (started) return
     started = true
     scope.launch {
+      var previous: RegistrationState? = null
       Wearables.registrationState.collect { reg ->
         _state.value = _state.value.copy(registration = reg)
-        if (reg == RegistrationState.REGISTERED && lastDevices > 0) refreshCameraPermission()
+        when {
+          // Just linked: the camera grant belongs to the new link, so ask for it right away.
+          reg == RegistrationState.REGISTERED && previous == RegistrationState.REGISTERING -> {
+            forgetCamera()
+            askCameraPermission?.invoke()
+          }
+          reg == RegistrationState.REGISTERED -> if (lastDevices > 0) refreshCameraPermission()
+          // Unlinked: Meta drops the camera grant with the link.
+          reg == RegistrationState.AVAILABLE && previous == RegistrationState.REGISTERED -> forgetCamera()
+        }
+        previous = reg
       }
     }
     scope.launch {
@@ -123,6 +134,11 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
   private fun rememberCamera(granted: Boolean) {
     prefs.edit().putBoolean(KEY_CAM, granted).apply()
     _state.value = _state.value.copy(cameraPermission = granted)
+  }
+
+  private fun forgetCamera() {
+    prefs.edit().remove(KEY_CAM).apply()
+    _state.value = _state.value.copy(cameraPermission = null)
   }
 
   fun onCameraPermissionResult(granted: Boolean) {
